@@ -1,7 +1,3 @@
-# SkiTrack
-
-SkiTrack is a resort explorer for tracking where you have skied. The first release covers **Tignes and Val d’Isère, France**, ahead of the **23–29 January 2027** trip.
-
 ## Run locally
 
 Use Node.js 22.18+ (or 24+) and the pnpm version pinned in `package.json`.
@@ -20,6 +16,7 @@ pnpm preview
 ```
 
 The production build is a static site in `dist/`. It requires no API key or database. A Vite-compatible static host such as Vercel can serve it as built. Browser hash navigation works without custom hosting rewrites.
+
 
 ## Phase 1
 

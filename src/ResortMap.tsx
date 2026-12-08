@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Cable, Crosshair, Layers3, Minus, Plus, RotateCw, Route } from 'lucide-react'
 import maplibregl, { type FilterSpecification, type GeoJSONSource, type Map as MapInstance, type StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { bindFeaturePopups } from './mapPopups'
+import { bindShiftDrag } from './mapRotation'
 import type { Piste, ResortData, MapView, MapMode } from './resort'
 import { collection, dataUrl, demoRoute, mapViews, pisteFeatures } from './resort'
 
@@ -45,33 +47,31 @@ function mapStyle(data: ResortData): StyleSpecification {
         } },
       { id: 'road-casing', type: 'line', source: 'roads', paint: { 'line-color': '#9daec0', 'line-width': 2.6, 'line-opacity': 0.65 } },
       { id: 'roads', type: 'line', source: 'roads', paint: { 'line-color': '#f6f7fa', 'line-width': 1.25, 'line-opacity': 0.9 } },
-      { id: 'lifts', type: 'line', source: 'lifts', paint: {
-        'line-color': '#566986', 'line-width': 1.25, 'line-dasharray': [2, 2.8], 'line-opacity': 0.72,
+      { id: 'lifts', type: 'line', source: 'lifts', layout: { 'line-join': 'round' }, paint: {
+        'line-color': '#624485',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.05, 14, 3.3],
+        'line-dasharray': [2, 1.5], 'line-opacity': 0.96,
       } },
-      { id: 'piste-casing', type: 'line', source: 'pistes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
-        'line-color': '#f7fbff', 'line-width': ['match', ['get', 'status'], 'completed', 6.1, 'partial', 5.3, 3.8],
-        'line-opacity': 0.8,
-      } },
-      { id: 'pistes', type: 'line', source: 'pistes', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
+      { id: 'pistes', type: 'line', source: 'pistes', filter: ['!=', ['get', 'status'], 'partial'],
+        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
         'line-color': ['get', 'color'],
-        'line-width': ['match', ['get', 'status'], 'completed', 3.9, 'partial', 3.1, 2.1],
-        'line-opacity': ['match', ['get', 'status'], 'completed', 1, 'partial', 0.86, 0.49],
+        'line-width': ['match', ['get', 'status'], 'completed', 3.9, 2.1],
+        'line-opacity': ['match', ['get', 'status'], 'completed', 1, 0.56],
       } },
-      { id: 'partial-dashes', type: 'line', source: 'pistes', filter: ['==', ['get', 'status'], 'partial'], paint: {
-        'line-color': '#f7fbff', 'line-width': 3.2, 'line-dasharray': [0.55, 1.8], 'line-opacity': 0.86,
+      { id: 'pistes-partial', type: 'line', source: 'pistes', filter: ['==', ['get', 'status'], 'partial'],
+        layout: { 'line-join': 'round' }, paint: {
+          'line-color': ['get', 'color'], 'line-width': 3.1, 'line-dasharray': [1.8, 1.25], 'line-opacity': 0.87,
       } },
       { id: 'route-casing', type: 'line', source: 'routes', layout: { 'line-cap': 'round' },
         paint: { 'line-color': '#ffffff', 'line-width': 3.1 } },
       { id: 'routes', type: 'line', source: 'routes', layout: { 'line-cap': 'round' },
         paint: { 'line-color': '#8243d6', 'line-width': 1.9, 'line-dasharray': [2, 1.6] } },
-      { id: 'selected-outline', type: 'line', source: 'pistes', filter: ['==', ['get', 'pisteId'], ''],
-        layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
-          'line-color': '#1a3256', 'line-width': 9, 'line-opacity': 0.86,
-        } },
       { id: 'selected-piste', type: 'line', source: 'pistes', filter: ['==', ['get', 'pisteId'], ''],
         layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: {
           'line-color': ['get', 'color'], 'line-width': 5.5,
         } },
+      { id: 'lift-hitbox', type: 'line', source: 'lifts', layout: { 'line-cap': 'round' },
+        paint: { 'line-color': 'transparent', 'line-width': 16 } },
       { id: 'piste-hitbox', type: 'line', source: 'pistes', layout: { 'line-cap': 'round' },
         paint: { 'line-color': 'transparent', 'line-width': 13 } },
     ],
@@ -143,6 +143,7 @@ function fitView(map: MapInstance, view: MapView, mode: MapMode, duration: numbe
 export default function ResortMap({ data, pistes, selected, onSelect, view, onViewChange, mode, onModeChange, dark, demo }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MapInstance | null>(null)
+  const featurePopups = useRef<ReturnType<typeof bindFeaturePopups> | null>(null)
   const selectionHandler = useRef(onSelect)
   const viewHandler = useRef(onViewChange)
   const [ready, setReady] = useState(false)
@@ -166,6 +167,7 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
         container: container.current,
         style: mapStyle(data),
         attributionControl: false,
+        boxZoom: false,
         minZoom: 10,
         maxZoom: 17,
         maxPitch: 0,
@@ -180,33 +182,21 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
       return
     }
     mapRef.current = map
-    const tooltip = new maplibregl.Popup({ closeButton: false, closeOnClick: true, offset: 10, className: 'piste-tooltip' })
+    const unbindShiftDrag = bindShiftDrag(map)
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 90, unit: 'metric' }), 'bottom-left')
     map.on('load', () => {
       addPlaceLabels(map, data, () => viewHandler.current('valTown'))
+      featurePopups.current = bindFeaturePopups(map, (id) => selectionHandler.current(id))
       setReady(true)
     })
     map.on('rotate', () => setBearing(map.getBearing()))
-    map.on('click', 'piste-hitbox', (event) => {
-      const id = event.features?.[0]?.properties?.pisteId
-      if (typeof id === 'string') selectionHandler.current(id)
-    })
-    map.on('mousemove', 'piste-hitbox', (event) => {
-      const name = event.features?.[0]?.properties?.name
-      if (typeof name !== 'string') return
-      map.getCanvas().style.cursor = 'pointer'
-      tooltip.setLngLat(event.lngLat).setText(name)
-      if (!tooltip.isOpen()) tooltip.addTo(map)
-    })
-    map.on('mouseleave', 'piste-hitbox', () => {
-      map.getCanvas().style.cursor = ''
-      tooltip.remove()
-    })
     const resize = new ResizeObserver(() => map.resize())
     resize.observe(container.current)
     return () => {
       resize.disconnect()
-      tooltip.remove()
+      unbindShiftDrag()
+      featurePopups.current?.close()
+      featurePopups.current = null
       map.remove()
       mapRef.current = null
     }
@@ -215,6 +205,7 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
   useEffect(() => {
     const map = mapRef.current
     if (!map || !ready) return
+    featurePopups.current?.close()
     if (mode === '3d') {
       if (!map.getSource('elevation')) {
         const [northWest, , southEast] = data.terrainCorners
@@ -250,7 +241,6 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
     const map = mapRef.current
     if (!map || !ready) return
     const filter: FilterSpecification = ['==', ['get', 'pisteId'], selected?.id ?? '']
-    map.setFilter('selected-outline', filter)
     map.setFilter('selected-piste', filter)
     if (!selected) return
     const bounds = new maplibregl.LngLatBounds()
@@ -268,12 +258,15 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
     if (!map || !ready) return
     map.setLayoutProperty('terrain', 'visibility', showTerrain ? 'visible' : 'none')
     map.setLayoutProperty('lifts', 'visibility', showLifts ? 'visible' : 'none')
+    map.setLayoutProperty('lift-hitbox', 'visibility', showLifts ? 'visible' : 'none')
+    if (!showLifts) featurePopups.current?.close()
     map.setPaintProperty('background', 'background-color', dark ? '#29374a' : '#e5edf6')
     map.setPaintProperty('terrain', 'raster-brightness-max', dark ? 0.58 : 1)
     map.setPaintProperty('terrain', 'raster-saturation', dark ? -0.22 : 0)
     map.setPaintProperty('water', 'fill-color', dark ? '#465f81' : '#a5bedd')
     map.setPaintProperty('town-buildings', 'fill-color', dark ? '#829abf' : '#90a2bc')
     map.setPaintProperty('town-streets', 'line-color', dark ? '#b1c2dc' : '#8094af')
+    map.setPaintProperty('lifts', 'line-color', dark ? '#c3a9ff' : '#624485')
   }, [ready, dark, showTerrain, showLifts])
 
   return (
@@ -302,7 +295,7 @@ export default function ResortMap({ data, pistes, selected, onSelect, view, onVi
           <button className="map-button square" type="button" title="Zoom in" aria-label="Zoom in" onClick={() => mapRef.current?.zoomIn({ duration })} disabled={!ready}><Plus size={19} /></button>
           <button className="map-button square" type="button" title="Zoom out" aria-label="Zoom out" onClick={() => mapRef.current?.zoomOut({ duration })} disabled={!ready}><Minus size={19} /></button>
         </div>
-        <button className="map-button square" type="button" title="Rotate map clockwise" aria-label="Rotate map clockwise" onClick={() => mapRef.current?.rotateTo(bearing + 30, { duration })} disabled={!ready}>
+        <button className="map-button square" type="button" title="Rotate map clockwise · Shift + drag to rotate" aria-label="Rotate map clockwise" onClick={() => mapRef.current?.rotateTo(bearing + 30, { duration })} disabled={!ready}>
           <RotateCw size={17} />
         </button>
         <button className="map-button square" type="button" title="Reset map view" aria-label="Reset map view" onClick={() => mapRef.current && fitView(mapRef.current, view, mode, duration)} disabled={!ready}><Crosshair size={18} /></button>

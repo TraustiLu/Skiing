@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Removed piste casings, improved lift contrast, and added Shift-drag map rotation.
+- Added lift names and timestamped opening reports on hover or tap, with links to official openings and the Val d’Isère queue app.
 - Added optional 3D mountain terrain with bundled elevation tiles, alongside the 2D resort map.
 - Added a focusable Val d’Isère town marker and mapped streets and building footprints.
 - Added a Competition page with synthetic trip and day rankings for five skiing and recovery metrics.

@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Activity, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Compass, FlaskConical,
+  Activity, CalendarDays, Check, ChevronDown, ChevronRight, Compass, ExternalLink, FlaskConical,
   LayoutDashboard, MapPin, Moon, MountainSnow, Search, Settings, SlidersHorizontal, Sun, Trophy, X,
 } from 'lucide-react'
 import Competition from './Competition'
+import { resortOpeningReport } from './liftStatus'
 import { demoActivities } from './demo'
 import { DifficultyDot, PisteDetail, ProgressCard, TripCard } from './Overview'
 import {
@@ -49,7 +50,9 @@ function ExploreLegend({ demo }: { demo: boolean }) {
       <span><i className="legend-line legend-line--partial" />Partial</span>
       <span><i className="legend-line legend-line--unvisited" />Unvisited</span>
     </div>}
-    <span className="live-status"><CircleHelp size={15} /> Live opening status unavailable</span>
+    <a className="live-status" href={resortOpeningReport} target="_blank" rel="noreferrer">
+      Official live openings <ExternalLink size={14} />
+    </a>
   </div>
 }
 

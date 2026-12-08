@@ -10,6 +10,8 @@
 - [x] Label demo activity, separate traces from piste geometry and distinguish completion from live opening status.
 - [x] Add an exploration overview, demo activity history, trip preview and light/dark preferences.
 - [x] Add a 3D terrain view alongside 2D and a dedicated Val d’Isère town focus.
+- [x] Add named lift detail on hover and tap, timestamped opening reports, and Shift-drag rotation.
+- [ ] Integrate queue times if the operator makes a public feed available.
 - [x] Preview trip and day leaderboards with labelled synthetic performances.
 
 ## Phase 2 · Uploads and matching

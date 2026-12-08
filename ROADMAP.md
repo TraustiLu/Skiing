@@ -9,6 +9,8 @@
 - [x] Support pan, zoom, rotation, sector views, filtering, search and interactive piste details.
 - [x] Label demo activity, separate traces from piste geometry and distinguish completion from live opening status.
 - [x] Add an exploration overview, demo activity history, trip preview and light/dark preferences.
+- [x] Add a 3D terrain view alongside 2D and a dedicated Val d’Isère town focus.
+- [x] Preview trip and day leaderboards with labelled synthetic performances.
 
 ## Phase 2 · Uploads and matching
 
@@ -27,6 +29,7 @@
 
 - [ ] Create and join dated trips by invitation. Make route, piste history and aggregate sharing independently opt-in.
 - [ ] Add member overlays, group completion filters, date filters, day/trip comparisons and end-of-trip summaries.
+- [ ] Connect competition rankings to explicitly shared metrics. Require separate opt-in for heart rate and sleep, and use comparable sleep scores for shared ranks.
 - [ ] Test unauthorized access and sharing revocation. Keep health details private.
 
 ## Phase 5 · Garmin Connect Personal API
@@ -39,4 +42,4 @@
 
 - [ ] Verify on real phone hardware and real authorized activity exports. Check data isolation and backups, and deploy to a suitable host.
 - [ ] Document deployment, supported devices and formats, and how to add resorts.
-- [ ] Schedule optional achievements, ZIP imports, satellite or 3D views, replay, heatmaps and PWA support after the trip-critical workflow. Keep achievements centered on exploration.
+- [ ] Schedule optional achievements, ZIP imports, satellite views, replay, heatmaps and PWA support after the trip-critical workflow. Keep achievements centered on exploration.

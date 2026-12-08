@@ -24,6 +24,7 @@ type MappedPiste = Feature<LineString, { name: string | null; osmDifficulty: str
 export interface ResortData {
   osmTimestamp: string
   terrainCorners: [[number, number], [number, number], [number, number], [number, number]]
+  elevation: { minzoom: number; maxzoom: number }
   pistes: MappedPiste[]
   lifts: Feature<LineString, { name: string | null; kind: string }>[]
   roads: Feature<LineString>[]
@@ -68,10 +69,12 @@ export const resort = {
 export const mapViews = {
   resort: { label: resort.name, bounds: resort.bounds },
   tignes: { label: 'Tignes', bounds: [[6.874, 45.411], [6.935, 45.522]] },
-  val: { label: 'Val d’Isère', bounds: [[6.917, 45.414], [7.039, 45.496]] },
+  val: { label: 'Val d’Isère ski area', bounds: [[6.917, 45.414], [7.039, 45.496]] },
+  valTown: { label: 'Val d’Isère town', bounds: [[6.963, 45.443], [6.990, 45.457]] },
 } satisfies Record<string, { label: string; bounds: [[number, number], [number, number]] }>
 
 export type MapView = keyof typeof mapViews
+export type MapMode = '2d' | '3d'
 export const dataUrl = `${import.meta.env?.BASE_URL ?? '/'}data/`
 
 export function difficultyOf(value: string | null): Difficulty {

@@ -1,15 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Activity, CalendarDays, Check, ChevronDown, ChevronRight, CircleHelp, Compass, FlaskConical,
-  LayoutDashboard, MapPin, Moon, MountainSnow, Search, Settings, SlidersHorizontal, Sun, X,
+  LayoutDashboard, MapPin, Moon, MountainSnow, Search, Settings, SlidersHorizontal, Sun, Trophy, X,
 } from 'lucide-react'
+import Competition from './Competition'
 import { demoActivities } from './demo'
 import { DifficultyDot, PisteDetail, ProgressCard, TripCard } from './Overview'
 import {
   buildPistes, dataUrl, difficulties, difficultyOrder, filterPistes, formatDistance, mapViews, resort,
   statuses, statusLabels, summarize,
 } from './resort'
-import type { Difficulty, DifficultyFilter, MapView, Piste, ResortData, StatusFilter } from './resort'
+import type { Difficulty, DifficultyFilter, MapMode, MapView, Piste, ResortData, StatusFilter } from './resort'
 
 const ResortMap = lazy(() => import('./ResortMap'))
 
@@ -17,6 +18,7 @@ const pages = [
   { id: 'explore', label: 'Explore map', icon: Compass },
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'activities', label: 'Activities', icon: Activity },
+  { id: 'competition', label: 'Competition', icon: Trophy },
   { id: 'trips', label: 'Trips', icon: CalendarDays },
   { id: 'settings', label: 'Settings', icon: Settings },
 ] as const
@@ -97,6 +99,7 @@ export default function App() {
   const [difficulty, setDifficulty] = useState<DifficultyFilter>('all')
   const [status, setStatus] = useState<StatusFilter>('all')
   const [view, setView] = useState<MapView>('resort')
+  const [mapMode, setMapMode] = useState<MapMode>('2d')
   const [query, setQuery] = useState('')
   const [selectedId, setSelectedId] = useState<string>()
   const detailAnchor = useRef<HTMLDivElement>(null)
@@ -157,6 +160,11 @@ export default function App() {
     }))
   }
 
+  function changeView(next: MapView) {
+    setView(next)
+    setSelectedId(undefined)
+  }
+
   function openActivityPistes() {
     clearFilters()
     setStatus('completed')
@@ -167,6 +175,7 @@ export default function App() {
     explore: 'Discover the pistes and lifts of the French Alps.',
     dashboard: 'Exploration across Tignes and Val d’Isère.',
     activities: 'Sample ski days used to populate the exploration map.',
+    competition: 'Compare ski and recovery stats across a trip.',
     trips: 'Your January 2027 ski itinerary.',
     settings: 'Personalize this browser’s SkiTrack experience.',
   }[page]
@@ -223,7 +232,7 @@ export default function App() {
             <div><h1>{current.label}</h1><p>{pageSubtitle}</p></div>
             {page === 'explore' && <label className="resort-select">
               <MapPin size={18} className="resort-pin" />
-              <select aria-label="Resort map view" value={view} onChange={(event) => { setView(event.target.value as MapView); setSelectedId(undefined) }}>
+              <select aria-label="Resort map view" value={view} onChange={(event) => changeView(event.target.value as MapView)}>
                 {Object.entries(mapViews).map(([id, entry]) => <option key={id} value={id}>{entry.label}</option>)}
               </select>
               <ChevronDown size={16} className="select-chevron" />
@@ -262,7 +271,7 @@ export default function App() {
                       <ResortMap data={data} pistes={visiblePistes} selected={selected} onSelect={(id) => {
                         if (window.matchMedia('(max-width: 820px)').matches) openDetail(id)
                         else setSelectedId(id)
-                      }} view={view} dark={dark} demo={demo} />
+                      }} view={view} onViewChange={changeView} mode={mapMode} onModeChange={setMapMode} dark={dark} demo={demo} />
                     </Suspense>
                     : <div className="map-placeholder" role="status">{loadError
                       ? <><p>Resort data could not be loaded.</p><button className="outline-button" type="button" onClick={() => { setLoadError(false); setRetry(retry + 1) }}>Retry loading</button></>
@@ -303,6 +312,8 @@ export default function App() {
               </li>)}</ul><button className="outline-button" type="button" onClick={openActivityPistes}>See demo completions on map</button></>
               : <p>Activity uploads will be available in the next milestone.</p>}
           </section>}
+
+          {page === 'competition' && <Competition demo={demo} onShowDemo={() => changeDemo(true)} />}
 
           {page === 'trips' && <div className="trip-page"><TripCard detail /><p className="trip-location"><MapPin size={17} /> {resort.location}</p></div>}
 

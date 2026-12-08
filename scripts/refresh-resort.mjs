@@ -8,6 +8,9 @@ const output = resolve('public/data')
 const zoom = 13
 const scale = 2 ** zoom
 const tileSize = 256
+// MapLibre can request elevation one level below the camera zoom.
+const minDemZoom = 9
+const maxDemZoom = 12
 const extent = { west: 6.785, east: 7.12, north: 45.591, south: 45.345 }
 const pistesBbox = '45.401,6.852,45.537,7.043'
 const contextBbox = '45.36,6.80,45.58,7.10'
@@ -21,6 +24,16 @@ const query = `
   way["highway"~"^(primary|secondary|tertiary)$"](${contextBbox});
   node["place"~"^(town|village|hamlet)$"]["name"](${pistesBbox});
   node["natural"="peak"]["name"~"Grande Motte|Grande Sassière|Bellevarde|Mont Pourri|Tsanteléina"](${contextBbox});
+);
+out geom;
+`
+const townBbox = '45.437,6.957,45.465,7.004'
+const townQuery = `
+[out:json][timeout:60];
+(
+  way["building"]["building"!="no"](${townBbox});
+  relation["building"]["building"!="no"]["type"="multipolygon"](${townBbox});
+  way["highway"~"^(residential|living_street|pedestrian|service|unclassified)$"]["area"!="yes"](${townBbox});
 );
 out geom;
 `
@@ -86,6 +99,26 @@ function containsPoint(ring, [x, y]) {
   return inside
 }
 
+function relationPolygons(members) {
+  const holes = ringsFromMembers(members, 'inner')
+  return ringsFromMembers(members, 'outer').map((ring) => [ring, ...holes.filter((hole) => containsPoint(ring, hole[0]))])
+}
+
+function buildTown(elements) {
+  const buildings = [], streets = []
+  for (const { type, geometry, tags, members } of elements) {
+    if (type === 'relation') {
+      for (const polygon of relationPolygons(members)) buildings.push(feature('Polygon', polygon, { kind: 'building' }))
+    } else if (geometry?.length > 1) {
+      const coordinates = points(geometry)
+      if (tags.building && closed(coordinates)) buildings.push(feature('Polygon', [coordinates], { kind: 'building' }))
+      if (tags.highway) streets.push(feature('LineString', coordinates, { kind: 'street' }))
+    }
+  }
+  if (buildings.length < 50 || streets.length < 15) throw new Error('The Val d’Isère town extract is incomplete.')
+  return { buildings, streets }
+}
+
 function buildGeometries(elements) {
   const pistes = [], lifts = [], water = [], roads = [], places = []
   const retired = (tags) => tags.disused === 'yes' || tags.abandoned === 'yes' || tags.construction === 'yes'
@@ -96,10 +129,7 @@ function buildGeometries(elements) {
       continue
     }
     if (type === 'relation') {
-      const holes = ringsFromMembers(members, 'inner')
-      for (const ring of ringsFromMembers(members, 'outer')) {
-        water.push(feature('Polygon', [ring, ...holes.filter((hole) => containsPoint(ring, hole[0]))], {}))
-      }
+      for (const polygon of relationPolygons(members)) water.push(feature('Polygon', polygon, {}))
       continue
     }
     if (!geometry || geometry.length < 2) continue
@@ -129,6 +159,39 @@ const tileX = (lon) => (lon + 180) / 360 * scale * tileSize
 const tileY = (lat) => (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) / 2 * scale * tileSize
 const toLon = (x) => x / (scale * tileSize) * 360 - 180
 const toLat = (y) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / (scale * tileSize)))) * 180 / Math.PI
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+
+async function writeElevationTiles({ elevations, left, top, width, height }) {
+  for (let z = minDemZoom; z <= maxDemZoom; z++) {
+    const step = 2 ** (zoom - z)
+    const span = tileSize * step
+    for (let x = Math.floor(left / span); x <= Math.floor((left + width - 1) / span); x++) {
+      const directory = resolve(output, 'elevation', String(z), String(x))
+      await mkdir(directory, { recursive: true })
+      for (let y = Math.floor(top / span); y <= Math.floor((top + height - 1) / span); y++) {
+        const tile = new PNG({ width: tileSize, height: tileSize })
+        for (let row = 0; row < tileSize; row++) {
+          for (let column = 0; column < tileSize; column++) {
+            const x0 = (x * tileSize + column) * step - left
+            const y0 = (y * tileSize + row) * step - top
+            let sum = 0
+            // Average source pixels. Pad partial edge tiles with the nearest available elevation.
+            for (let dy = 0; dy < step; dy++) {
+              const yIndex = clamp(y0 + dy, 0, height - 1) * width
+              for (let dx = 0; dx < step; dx++) sum += elevations[yIndex + clamp(x0 + dx, 0, width - 1)]
+            }
+            const terrarium = 32768 + Math.round(sum / (step * step))
+            const index = (row * tileSize + column) * 4
+            tile.data[index] = terrarium >> 8
+            tile.data[index + 1] = terrarium & 255
+            tile.data[index + 3] = 255
+          }
+        }
+        await writeFile(resolve(directory, `${y}.png`), PNG.sync.write(tile, { colorType: 2 }))
+      }
+    }
+  }
+}
 
 async function buildTerrain() {
   const left = Math.floor(tileX(extent.west)), top = Math.floor(tileY(extent.north))
@@ -161,7 +224,6 @@ async function buildTerrain() {
     }))
   }
 
-  const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const index = y * width + x
@@ -183,21 +245,37 @@ async function buildTerrain() {
     [toLon(right), toLat(bottom)], [toLon(left), toLat(bottom)],
   ]
   const image = await sharp(terrain.data, { raw: { width, height, channels: 4 } }).webp({ quality: 87 }).toBuffer()
+  await writeElevationTiles({ elevations, left, top, width, height })
   return { image, corners }
 }
 
 await mkdir(cache, { recursive: true })
 await mkdir(output, { recursive: true })
-const osmUrl = new URL(process.env.SKITRACK_OVERPASS || 'https://overpass-api.de/api/interpreter')
-osmUrl.searchParams.set('data', query)
-const raw = JSON.parse(await download(osmUrl, 'resort-overpass.json', 'json', process.argv.includes('--fresh')))
-if (raw.remark) throw new Error(raw.remark)
+
+async function osmSnapshot(overpassQuery, filename) {
+  const osmUrl = new URL(process.env.SKITRACK_OVERPASS || 'https://overpass-api.de/api/interpreter')
+  osmUrl.searchParams.set('data', overpassQuery)
+  const snapshot = JSON.parse(await download(osmUrl, filename, 'json', process.argv.includes('--fresh')))
+  if (snapshot.remark) throw new Error(snapshot.remark)
+  return snapshot
+}
+
+const raw = await osmSnapshot(query, 'resort-overpass.json')
+const townRaw = await osmSnapshot(townQuery, 'val-disere-town-overpass.json')
 const geometries = buildGeometries(raw.elements)
+const town = buildTown(townRaw.elements)
 const { image, corners } = await buildTerrain()
 await writeFile(resolve(output, 'terrain.webp'), image)
 await writeFile(resolve(output, 'tignes-val-disere.json'), JSON.stringify({
   osmTimestamp: raw.osm3s.timestamp_osm_base,
   terrainCorners: corners,
+  elevation: { minzoom: minDemZoom, maxzoom: maxDemZoom },
   ...geometries,
 }))
+await writeFile(resolve(output, 'val-disere-town.geojson'), JSON.stringify({
+  type: 'FeatureCollection',
+  osmTimestamp: townRaw.osm3s.timestamp_osm_base,
+  features: [...town.buildings, ...town.streets],
+}))
 console.log(`Bundled ${geometries.pistes.length} piste ways and ${geometries.lifts.length} lift ways.`)
+console.log(`Bundled ${town.buildings.length} Val d’Isère building footprints and ${town.streets.length} local street ways.`)

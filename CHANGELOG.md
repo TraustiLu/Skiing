@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Added optional 3D mountain terrain with bundled elevation tiles, alongside the 2D resort map.
+- Added a focusable Val d’Isère town marker and mapped streets and building footprints.
+- Added a Competition page with synthetic trip and day rankings for five skiing and recovery metrics.
+
 ## 0.1.0 · Resort map foundation
 
 - Added an interactive MapLibre explorer for Tignes and Val d’Isère with bundled OpenStreetMap and elevation data.
